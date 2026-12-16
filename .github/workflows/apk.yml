@@ -1,0 +1,39 @@
+name: Збірка APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["app/**", index.html, .github/workflows/apk.yml]
+permissions:
+  contents: write
+concurrency:
+  group: apk
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зібрати
+        env:
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+        shell: bash
+        run: bash app/build.sh 2>&1 | tee build.log
+      - name: Викласти
+        run: |
+          if [ -f app/out/svitlo.apk ]; then
+            gh release create "v1.$VERSION" app/out/svitlo.apk --target "$GITHUB_SHA" --title "Світло 1.$VERSION" --notes "Завантаж svitlo.apk і відкрий на телефоні."
+          fi
+      - name: Зберегти журнал у гілку build-log
+        if: always()
+        run: |
+          mkdir log && cp build.log log/ && cd log
+          echo "версія 1.$VERSION, результат ${{ job.status }}" >> build.log
+          git init -q -b build-log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Журнал збірки"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" build-log

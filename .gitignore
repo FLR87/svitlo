@@ -1,0 +1,4 @@
+app/out/
+__pycache__/
+*.pk8
+*.key

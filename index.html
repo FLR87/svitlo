@@ -36,6 +36,10 @@ li.past{color:var(--mut)}
 .row{display:grid;grid-template-columns:44px 1fr;align-items:center;margin:5px 0;font-size:14px}
 .row .bar{height:20px;border-radius:4px}.row.me{color:var(--on);font-weight:700}
 .key span{margin-right:14px}.key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--c)}
+#app label{display:flex;align-items:center;gap:12px;min-height:48px}#app input[type=checkbox]{width:22px;height:22px;accent-color:var(--on);flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}.chips button{min-width:52px;padding:0 12px}.chips button[aria-pressed=true]{background:var(--on);color:#211a05;border-color:var(--on);font-weight:700}
+#hours{display:flex;gap:10px;align-items:center;margin:0 0 8px 34px}select{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px}
+#app .fix{width:100%;margin-top:8px;border-color:#ff6b4a;min-height:48px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -52,6 +56,21 @@ li.past{color:var(--mut)}
 <p class="note" id="att" hidden></p>
 <p class="note" id="warn" hidden></p>
 <section id="mine"></section>
+<section id="app" hidden>
+<h2>Сповіщення</h2>
+<p class="mut" id="nextn" aria-live="polite"></p>
+<button class="fix" id="fixn" hidden>Дозволити сповіщення</button>
+<button class="fix" id="fixb" hidden>Не присипляти застосунок</button>
+<p id="lo">Попередити про вимкнення за, хв:</p><div class="chips" id="off" role="group" aria-labelledby="lo"></div>
+<p id="li">Попередити про ввімкнення за, хв:</p><div class="chips" id="on" role="group" aria-labelledby="li"></div>
+<p class="mut">0 означає саме в момент за графіком. Можна вибрати кілька.</p>
+<label><input type="checkbox" id="alerts">Писати про аварійки</label>
+<label><input type="checkbox" id="changes">Писати, коли ДТЕК змінює години</label>
+<label><input type="checkbox" id="quiet">Тихі години, без звуку</label>
+<div id="hours"><span>з</span><select id="qa" aria-label="Тихо з"></select><span>до</span><select id="qb" aria-label="Тихо до"></select></div>
+<p><button id="test">Перевірити сповіщення</button></p>
+<p class="mut" id="testm" aria-live="polite"></p>
+</section>
 <h2>Усі групи сьогодні</h2>
 <div id="all"></div>
 <p class="mut key"><span style="--c:var(--on)">світло є</span><span style="--c:var(--off)">немає</span><span style="--c:var(--may)">можливо</span></p>
@@ -59,6 +78,7 @@ li.past{color:var(--mut)}
 <p><button id="re">Оновити зараз</button></p>
 <p class="mut">Це плановий графік. Аварійні та екстрені відключення його ламають, тому лампочка завжди правіша за сайт. Адреси ЦЕК тут не показані: у них <a href="https://cek.dp.ua" target="_blank" rel="noopener">свої графіки</a>.</p>
 <p class="mut" id="chk"></p>
+<p class="mut" id="apk">Є <a href="https://github.com/FLR87/svitlo/releases/latest">застосунок для Android</a> зі сповіщеннями.</p>
 <p class="mut">Аварійки: неофіційний канал <a href="https://t.me/s/vklyuchatel_dnepr_svet" target="_blank" rel="noopener">«Включатель Днепр»</a>. Те, чого там не написали, тут не зʼявиться. За точною адресою дивись у боті ДТЕК.</p>
 <p class="mut">Дані: ДТЕК через <a href="https://github.com/Baskerville42/outage-data-ua" target="_blank" rel="noopener">outage-data-ua</a>.</p>
 </main>
@@ -70,6 +90,7 @@ const $=i=>document.getElementById(i);
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 let al=null,emg=+store.get('svitlo-emg')||0;try{al=JSON.parse(store.get('svitlo-alerts'))}catch{}
 let data=SNAP,live=false,group=store.get('svitlo-group');
+const app=window.SvitloApp||null;let cfg=null;
 try{const c=JSON.parse(store.get('svitlo-data'));if(c&&c.lastUpdated>data.lastUpdated)data=c}catch{}
 const day=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv'}).format(ms);
 const hm=s=>String(s>>1).padStart(2,'0')+':'+(s%2?'30':'00');
@@ -90,7 +111,7 @@ function block(title,s,now){const f=document.createDocumentFragment();f.append(e
  f.append(u);const off=s.filter(v=>v==='off').length*30;f.append(el('p','mut',off?'Разом без світла: '+dur(off):'Відключень за графіком немає.'));return f}
 function draw(){
  const t=table(0),t2=table(1),m=mins(),names=Object.keys(t||t2||Object.values(data.fact.data)[0]||{}).sort((a,b)=>parseFloat(a.slice(3))-parseFloat(b.slice(3)));
- $('pick').replaceChildren(...names.map(g=>{const b=el('button','',g.slice(3));b.setAttribute('aria-pressed',g===group);b.onclick=()=>{group=g;store.set('svitlo-group',g);$('picker').hidden=true;draw();scrollTo(0,0)};return b}));
+ $('pick').replaceChildren(...names.map(g=>{const b=el('button','',g.slice(3));b.setAttribute('aria-pressed',g===group);b.onclick=()=>{group=g;store.set('svitlo-group',g);if(app)save();$('picker').hidden=true;draw();scrollTo(0,0)};return b}));
  $('change').textContent=group?'Група '+group.slice(3):'Обрати групу';
  const s=slots(t,group),s2=slots(t2,group),n=$('now');n.className='';$('mine').replaceChildren();
  if(!group){$('picker').hidden=false;n.hidden=true}
@@ -126,9 +147,23 @@ async function load(){if(busy)return;busy=true;$('re').textContent='Оновлю
  try{const c=new AbortController(),z=setTimeout(()=>c.abort(),15000);const r=await fetch(URL_,{cache:'no-cache',signal:c.signal});if(!r.ok)throw 0;const d=await r.json();clearTimeout(z);if(!d.fact||!d.fact.data)throw 0;
   data={lastUpdated:d.lastUpdated,fact:d.fact,attention:d.attention};live=true;store.set('svitlo-data',JSON.stringify(data))}catch{live=false}
  busy=false;$('re').textContent='Оновити зараз';draw()}
+function save(){cfg.group=group?group.slice(3):'';app.set(JSON.stringify(cfg));appStatus()}
+function chips(id){$(id).replaceChildren(...[120,60,30,15,10,5,0].map(v=>{const b=el('button','',v);b.setAttribute('aria-pressed',cfg[id].includes(v));b.onclick=()=>{cfg[id]=cfg[id].includes(v)?cfg[id].filter(x=>x!==v):[...cfg[id],v];save();chips(id);$(id).children[[120,60,30,15,10,5,0].indexOf(v)].focus()};return b}))}
+function appStatus(){const a=JSON.parse(app.get());$('fixn').hidden=a.notif;$('fixb').hidden=a.battery;
+ $('nextn').textContent=!group?'Спершу обери групу.':!a.notif?'Сповіщення вимкнені в Android.':a.next>Date.now()?'Наступне о '+clock(a.next)+(day(a.next)!==day(Date.now())?' завтра':'')+'.':'Наступне зʼявиться, коли ДТЕК опублікує графік.'}
+if(app){$('app').hidden=false;$('apk').hidden=true;
+ cfg=Object.assign({group:'',off:[30,10],on:[10],quiet:true,qa:23,qb:7,alerts:true,changes:true},JSON.parse(app.get()).settings);
+ if(cfg.group)group='GPV'+cfg.group;
+ chips('off');chips('on');
+ for(const k of['alerts','changes','quiet']){$(k).checked=cfg[k];$(k).onchange=()=>{cfg[k]=$(k).checked;$('hours').hidden=!cfg.quiet;save()}}
+ $('hours').hidden=!cfg.quiet;
+ for(const k of['qa','qb']){for(let h=0;h<24;h++){const o=el('option','',String(h).padStart(2,'0')+':00');o.value=h;$(k).append(o)}$(k).value=cfg[k];$(k).onchange=()=>{cfg[k]=+$(k).value;save()}}
+ $('fixn').onclick=()=>app.notif();$('fixb').onclick=()=>app.battery();
+ $('test').onclick=()=>{app.test();$('testm').textContent='Заблокуй телефон. Сповіщення має прийти за хвилину.'};
+ window.appStatus=appStatus;appStatus()}
 $('change').onclick=()=>{$('picker').hidden=!$('picker').hidden&&!!group};
 $('re').onclick=load;$('picker').hidden=!!group;
 draw();load();loadAlerts();setInterval(()=>{load();loadAlerts()},3e5);setInterval(draw,3e4);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){load();loadAlerts()}});
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!app&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
