@@ -64,9 +64,9 @@ li.past{color:var(--mut)}
 <p id="lo">Попередити про вимкнення за, хв:</p><div class="chips" id="off" role="group" aria-labelledby="lo"></div>
 <p id="li">Попередити про ввімкнення за, хв:</p><div class="chips" id="on" role="group" aria-labelledby="li"></div>
 <p class="mut">0 означає саме в момент за графіком. Можна вибрати кілька.</p>
-<label><input type="checkbox" id="alerts">Писати про аварійки</label>
-<label><input type="checkbox" id="changes">Писати, коли ДТЕК змінює години</label>
-<label><input type="checkbox" id="quiet">Тихі години, без звуку</label>
+<label><input type="checkbox" id="s-alerts">Писати про аварійки</label>
+<label><input type="checkbox" id="s-changes">Писати, коли ДТЕК змінює години</label>
+<label><input type="checkbox" id="s-quiet">Тихі години, без звуку</label>
 <div id="hours"><span>з</span><select id="qa" aria-label="Тихо з"></select><span>до</span><select id="qb" aria-label="Тихо до"></select></div>
 <p><button id="test">Перевірити сповіщення</button></p>
 <p class="mut" id="testm" aria-live="polite"></p>
@@ -155,7 +155,7 @@ if(app){$('app').hidden=false;$('apk').hidden=true;
  cfg=Object.assign({group:'',off:[30,10],on:[10],quiet:true,qa:23,qb:7,alerts:true,changes:true},JSON.parse(app.get()).settings);
  if(cfg.group)group='GPV'+cfg.group;
  chips('off');chips('on');
- for(const k of['alerts','changes','quiet']){$(k).checked=cfg[k];$(k).onchange=()=>{cfg[k]=$(k).checked;$('hours').hidden=!cfg.quiet;save()}}
+ for(const k of['alerts','changes','quiet']){const e=$('s-'+k);e.checked=cfg[k];e.onchange=()=>{cfg[k]=e.checked;$('hours').hidden=!cfg.quiet;save()}}
  $('hours').hidden=!cfg.quiet;
  for(const k of['qa','qb']){for(let h=0;h<24;h++){const o=el('option','',String(h).padStart(2,'0')+':00');o.value=h;$(k).append(o)}$(k).value=cfg[k];$(k).onchange=()=>{cfg[k]=+$(k).value;save()}}
  $('fixn').onclick=()=>app.notif();$('fixb').onclick=()=>app.battery();
