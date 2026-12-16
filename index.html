@@ -38,6 +38,7 @@ li.past{color:var(--mut)}
 .key span{margin-right:14px}.key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--c)}
 #app label{display:flex;align-items:center;gap:12px;min-height:48px}#app input[type=checkbox]{width:22px;height:22px;accent-color:var(--on);flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}.chips button{min-width:52px;padding:0 12px}.chips button[aria-pressed=true]{background:var(--on);color:#211a05;border-color:var(--on);font-weight:700}
+#apk{display:flex;flex-direction:column;justify-content:center;min-height:56px;margin-top:14px;padding:10px 16px;border:1px solid var(--on);border-radius:10px;text-decoration:none}#apk span{color:var(--mut);font-size:14px}
 #hours{display:flex;gap:10px;align-items:center;margin:0 0 8px 34px}select{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px}
 #app .fix{width:100%;margin-top:8px;border-color:#ff6b4a;min-height:48px}
 [hidden]{display:none!important}
@@ -45,6 +46,7 @@ li.past{color:var(--mut)}
 </head>
 <body><main>
 <header><h1>Світло · Дніпро (ДТЕК)</h1><button id="change">Обрати групу</button></header>
+<a id="apk" href="https://github.com/FLR87/svitlo/releases/latest/download/svitlo.apk"><b>Завантажити застосунок</b><span>Android, зі сповіщеннями про світло</span></a>
 <section id="picker">
 <h2>Яка в тебе група?</h2>
 <p class="mut">Подивись за адресою на <a href="https://www.dtek-dnem.com.ua/ua/shutdowns" target="_blank" rel="noopener">сайті ДТЕК</a> і натисни тут. Вибір збережеться на цьому пристрої. Старі номери, які були до 26 листопада, вже не діють.</p>
@@ -78,7 +80,6 @@ li.past{color:var(--mut)}
 <p><button id="re">Оновити зараз</button></p>
 <p class="mut">Це плановий графік. Аварійні та екстрені відключення його ламають, тому лампочка завжди правіша за сайт. Адреси ЦЕК тут не показані: у них <a href="https://cek.dp.ua" target="_blank" rel="noopener">свої графіки</a>.</p>
 <p class="mut" id="chk"></p>
-<p class="mut" id="apk">Є <a href="https://github.com/FLR87/svitlo/releases/latest">застосунок для Android</a> зі сповіщеннями.</p>
 <p class="mut">Аварійки: неофіційний канал <a href="https://t.me/s/vklyuchatel_dnepr_svet" target="_blank" rel="noopener">«Включатель Днепр»</a>. Те, чого там не написали, тут не зʼявиться. За точною адресою дивись у боті ДТЕК.</p>
 <p class="mut">Дані: ДТЕК через <a href="https://github.com/Baskerville42/outage-data-ua" target="_blank" rel="noopener">outage-data-ua</a>.</p>
 </main>
