@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Збирає APK без Gradle. Потрібні ANDROID_HOME і VERSION. SIGN_KEY: приватний ключ одним рядком base64.
+# Збирає й підписує APK без Gradle. Потрібні ANDROID_HOME і VERSION. SIGN_KEY: приватний ключ одним рядком base64.
 set -euo pipefail
 cd "$(dirname "$0")"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | grep -E '/[0-9.]+$' | sort -V | tail -1)
