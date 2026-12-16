@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12110e">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<title>Світло · Дніпро</title>
+<style>
+:root{--bg:#12110e;--card:#1c1a16;--line:#35312a;--tx:#f3ede0;--mut:#a89f8d;--on:#ffc93d;--off:#4a4740;--may:#b5763a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,Roboto,sans-serif}
+main{max-width:560px;margin:auto;padding:20px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:18px;margin:0}h2{font-size:17px;margin:32px 0 10px}
+button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+a{color:var(--on)}
+#now{margin:20px 0 0;padding:22px 20px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+#now.on{background:var(--on);color:#211a05;border-color:var(--on)}
+#now b{display:block;font-size:34px;line-height:1.1;letter-spacing:-.02em}
+#now.emg{border:2px solid #ff6b4a;background:#3a1710}#emg{margin-top:10px;width:100%}
+.al{margin:12px 0 0;padding:14px 16px;border-radius:10px;background:#3a1710;border:2px solid #ff6b4a}.al.over{background:var(--card);border:1px solid var(--line)}.al b{display:block;font-size:18px}.al p{margin:6px 0;white-space:pre-line;overflow-wrap:anywhere}
+#now p{margin:10px 0 0;font-size:18px}
+.note{margin:12px 0 0;padding:12px 14px;border:1px solid var(--may);border-radius:8px;font-size:15px}
+.bar{position:relative;display:flex;height:44px;border-radius:8px;overflow:hidden}
+.bar i{flex:1}.on_{background:var(--on)}.off_{background:var(--off)}.may_{background:var(--may)}
+.bar u{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 0 2px var(--bg)}
+.hrs{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-top:4px;font-variant-numeric:tabular-nums}
+ul{list-style:none;padding:0;margin:10px 0 0}
+li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+li.past{color:var(--mut)}
+.mut{color:var(--mut);font-size:14px}
+#pick{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+#pick button{padding:0}#pick button[aria-pressed=true]{background:var(--on);color:#211a05;border-color:var(--on);font-weight:700}
+.row{display:grid;grid-template-columns:44px 1fr;align-items:center;margin:5px 0;font-size:14px}
+.row .bar{height:20px;border-radius:4px}.row.me{color:var(--on);font-weight:700}
+.key span{margin-right:14px}.key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--c)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<header><h1>Світло · Дніпро (ДТЕК)</h1><button id="change">Обрати групу</button></header>
+<section id="picker">
+<h2>Яка в тебе група?</h2>
+<p class="mut">Подивись за адресою на <a href="https://www.dtek-dnem.com.ua/ua/shutdowns" target="_blank" rel="noopener">сайті ДТЕК</a> і натисни тут. Вибір збережеться на цьому пристрої. Старі номери, які були до 26 листопада, вже не діють.</p>
+<div id="pick"></div>
+</section>
+<section id="now" aria-live="polite"><b id="st">Завантажую…</b><p id="until"></p></section>
+<button id="emg" hidden></button>
+<section id="alerts" aria-live="polite"></section>
+<p class="note" id="att" hidden></p>
+<p class="note" id="warn" hidden></p>
+<section id="mine"></section>
+<h2>Усі групи сьогодні</h2>
+<div id="all"></div>
+<p class="mut key"><span style="--c:var(--on)">світло є</span><span style="--c:var(--off)">немає</span><span style="--c:var(--may)">можливо</span></p>
+<p class="mut" id="upd"></p>
+<p><button id="re">Оновити зараз</button></p>
+<p class="mut">Це плановий графік. Аварійні та екстрені відключення його ламають, тому лампочка завжди правіша за сайт. Адреси ЦЕК тут не показані: у них <a href="https://cek.dp.ua" target="_blank" rel="noopener">свої графіки</a>.</p>
+<p class="mut" id="chk"></p>
+<p class="mut">Аварійки: неофіційний канал <a href="https://t.me/s/vklyuchatel_dnepr_svet" target="_blank" rel="noopener">«Включатель Днепр»</a>. Те, чого там не написали, тут не зʼявиться. За точною адресою дивись у боті ДТЕК.</p>
+<p class="mut">Дані: ДТЕК через <a href="https://github.com/Baskerville42/outage-data-ua" target="_blank" rel="noopener">outage-data-ua</a>.</p>
+</main>
+<script>
+const URL_='https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/dnipro.json';
+const ALERTS='https://raw.githubusercontent.com/FLR87/svitlo/data/alerts.json';
+const SNAP={"lastUpdated":"2026-12-16T13:06:10.644Z","fact":{"data":{"1797372000":{"GPV1.1":{"1":"no","2":"no","3":"no","4":"no","5":"first","6":"yes","7":"yes","8":"no","9":"no","10":"no","11":"first","12":"yes","13":"yes","14":"yes","15":"yes","16":"yes","17":"no","18":"no","19":"no","20":"no","21":"no","22":"no","23":"first","24":"yes"},"GPV10.1":{"1":"no","2":"first","3":"yes","4":"yes","5":"no","6":"no","7":"no","8":"first","9":"yes","10":"yes","11":"yes","12":"yes","13":"yes","14":"no","15":"no","16":"no","17":"no","18":"no","19":"no","20":"first","21":"yes","22":"yes","23":"no","24":"no"},"GPV11.1":{"1":"yes","2":"yes","3":"yes","4":"yes","5":"no","6":"no","7":"no","8":"no","9":"no","10":"no","11":"first","12":"yes","13":"yes","14":"no","15":"no","16":"no","17":"no","18":"no","19":"no","20":"first","21":"yes","22":"yes","23":"no","24":"no"},"GPV12.1":{"1":"no","2":"first","3":"yes","4":"yes","5":"no","6":"no","7":"no","8":"no","9":"no","10":"no","11":"first","12":"yes","13":"yes","14":"no","15":"no","16":"no","17":"no","18":"no","19":"no","20":"first","21":"yes","22":"yes","23":"no","24":"no"},"GPV13.1":{"1":"no","2":"no","3":"no","4":"no","5":"first","6":"yes","7":"yes","8":"no","9":"no","10":"no","11":"no","12":"no","13":"no","14":"first","15":"yes","16":"yes","17":"no","18":"no","19":"no","20":"no","21":"no","22":"no","23":"first","24":"yes"},"GPV14.1":{"1":"no","2":"no","3":"no","4":"no","5":"first","6":"yes","7":"yes","8":"no","9":"no","10":"no","11":"no","12":"no","13":"no","14":"first","15":"yes","16":"yes","17":"no","18":"no","19":"no","20":"no","21":"no","22":"no","23":"first","24":"yes"},"GPV15.1":{"1":"yes","2":"no","3":"no","4":"no","5":"no","6":"no","7":"no","8":"first","9":"yes","10":"yes","11":"no","12":"no","13":"no","14":"no","15":"no","16":"no","17":"first","18":"yes","19":"yes","20":"no","21":"no","22":"no","23":"no","24":"no"},"GPV16.1":{"1":"yes","2":"no","3":"no","4":"no","5":"no","6":"no","7":"no","8":"first","9":"yes","10":"yes","11":"no","12":"no","13":"no","14":"no","15":"no","16":"no","17":"first","18":"yes","19":"yes","20":"no","21":"no","22":"no","23":"no","24":"no"},"GPV17.1":{"1":"no","2":"first","3":"yes","4":"yes","5":"no","6":"no","7":"no","8":"no","9":"no","10":"no","11":"first","12":"yes","13":"yes","14":"no","15":"no","16":"no","17":"no","18":"no","19":"no","20":"first","21":"yes","22":"yes","23":"no","24":"no"},"GPV18.1":{"1":"no","2":"first","3":"yes","4":"yes","5":"no","6":"no","7":"no","8":"no","9":"no","10":"no","11":"first","12":"yes","13":"yes","14":"no","15":"no","16":"no","17":"no","18":"no","19":"no","20":"first","21":"yes","22":"yes","23":"no","24":"no"},"GPV2.1":{"1":"no","2":"no","3":"no","4":"no","5":"first","6":"yes","7":"yes","8":"no","9":"no","10":"no","11":"no","12":"no","13":"no","14":"first","15":"yes","16":"yes","17":"no","18":"no","19":"no","20":"no","21":"yes","22":"yes","23":"yes","24":"yes"},"GPV3.1":{"1":"no","2":"no","3":"no","4":"no","5":"first","6":"yes","7":"yes","8":"no","9":"no","10":"no","11":"no","12":"no","13":"no","14":"first","15":"yes","16":"yes","17":"no","18":"no","19":"no","20":"no","21":"no","22":"no","23":"first","24":"yes"},"GPV4.1":{"1":"no","2":"first","3":"yes","4":"yes","5":"yes","6":"yes","7":"yes","8":"no","9":"no","10":"no","11":"no","12":"no","13":"no","14":"first","15":"yes","16":"yes","17":"no","18":"no","19":"no","20":"no","21":"no","22":"no","23":"first","24":"yes"},"GPV5.1":{"1":"yes","2":"no","3":"no","4":"no","5":"no","6":"no","7":"no","8":"first","9":"yes","10":"yes","11":"no","12":"no","13":"no","14":"no","15":"no","16":"no","17":"first","18":"yes","19":"yes","20":"no","21":"no","22":"no","23":"no","24":"no"},"GPV6.1":{"1":"yes","2":"no","3":"no","4":"no","5":"first","6":"yes","7":"yes","8":"yes","9":"yes","10":"yes","11":"no","12":"no","13":"no","14":"no","15":"no","16":"no","17":"first","18":"yes","19":"yes","20":"no","21":"yes","22":"yes","23":"yes","24":"yes"},"GPV7.1":{"1":"yes","2":"no","3":"no","4":"no","5":"no","6":"no","7":"no","8":"first","9":"yes","10":"yes","11":"no","12":"no","13":"no","14":"no","15":"no","16":"no","17":"first","18":"yes","19":"yes","20":"no","21":"no","22":"no","23":"first","24":"yes"},"GPV8.1":{"1":"yes","2":"no","3":"no","4":"no","5":"no","6":"no","7":"no","8":"first","9":"yes","10":"yes","11":"no","12":"no","13":"no","14":"first","15":"yes","16":"no","17":"first","18":"yes","19":"yes","20":"no","21":"no","22":"no","23":"no","24":"no"},"GPV9.1":{"1":"no","2":"first","3":"yes","4":"yes","5":"no","6":"no","7":"no","8":"no","9":"no","10":"no","11":"first","12":"yes","13":"yes","14":"no","15":"no","16":"no","17":"no","18":"no","19":"no","20":"first","21":"yes","22":"yes","23":"no","24":"no"}}},"update":"16.12.2026 14:31","today":1797372000},"attention":{"text":"За наказом НЕК Укренерго сьогодні діють стабілізаційні відключення електроенергії."}};
+const $=i=>document.getElementById(i);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let al=null,emg=+store.get('svitlo-emg')||0;try{al=JSON.parse(store.get('svitlo-alerts'))}catch{}
+let data=SNAP,live=false,group=store.get('svitlo-group');
+try{const c=JSON.parse(store.get('svitlo-data'));if(c&&c.lastUpdated>data.lastUpdated)data=c}catch{}
+const day=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv'}).format(ms);
+const hm=s=>String(s>>1).padStart(2,'0')+':'+(s%2?'30':'00');
+const mins=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(Date.now()).split(':');return p[0]*60+ +p[1]};
+const MAP={yes:['on','on'],no:['off','off'],first:['off','on'],second:['on','off'],maybe:['may','may'],mfirst:['may','on'],msecond:['on','may']};
+function table(offset){const want=new Date(Date.parse(day(Date.now())+'T12:00Z')+offset*864e5).toISOString().slice(0,10);
+ const k=Object.keys(data.fact.data).find(k=>day(k*1000)===want);return k?data.fact.data[k]:null}
+function slots(t,g){if(!t||!t[g])return null;const o=[];for(let h=1;h<=24;h++){const v=MAP[t[g][h]];if(!v)return null;o.push(...v)}return o}
+function segs(s){const o=[];s.forEach((v,i)=>{const l=o[o.length-1];l&&l.v===v?l.b=i+1:o.push({v,a:i,b:i+1})});return o}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function bar(s,now){const b=el('div','bar');b.setAttribute('aria-hidden','true');s.forEach(v=>b.append(el('i',v+'_')));if(now!=null){const u=el('u');u.style.left=now/14.4+'%';b.append(u)}return b}
+const dur=m=>{const h=Math.floor(m/60);return (h?h+' год ':'')+(m%60?m%60+' хв':'')};
+const NAME={on:'Світло є',off:'Світла немає',may:'Можливе відключення'};
+function block(title,s,now){const f=document.createDocumentFragment();f.append(el('h2','',title));
+ if(!s){f.append(el('p','mut','Графік ще не опубліковано.'));return f}
+ f.append(bar(s,now));const h=el('div','hrs');['00','06','12','18','24'].forEach(x=>h.append(el('span','',x)));f.append(h);
+ const u=el('ul');segs(s).filter(x=>x.v!=='on').forEach(x=>{const l=el('li',now!=null&&x.b*30<=now?'past':'');l.append(el('span','',hm(x.a)+'–'+hm(x.b)),el('span','',(x.v==='may'?'можливо, ':'')+dur((x.b-x.a)*30)));u.append(l)});
+ f.append(u);const off=s.filter(v=>v==='off').length*30;f.append(el('p','mut',off?'Разом без світла: '+dur(off):'Відключень за графіком немає.'));return f}
+function draw(){
+ const t=table(0),t2=table(1),m=mins(),names=Object.keys(t||t2||Object.values(data.fact.data)[0]||{}).sort((a,b)=>parseFloat(a.slice(3))-parseFloat(b.slice(3)));
+ $('pick').replaceChildren(...names.map(g=>{const b=el('button','',g.slice(3));b.setAttribute('aria-pressed',g===group);b.onclick=()=>{group=g;store.set('svitlo-group',g);$('picker').hidden=true;draw();scrollTo(0,0)};return b}));
+ $('change').textContent=group?'Група '+group.slice(3):'Обрати групу';
+ const s=slots(t,group),s2=slots(t2,group),n=$('now');n.className='';$('mine').replaceChildren();
+ if(!group){$('picker').hidden=false;n.hidden=true}
+ else{n.hidden=false;
+  if(!s){$('st').textContent='Немає графіка';$('until').textContent=names.includes(group)?'На сьогодні даних ще немає.':'Твоєї групи немає в даних. Можливо, ДТЕК знову все перенумерував.'}
+  else{const i=Math.floor(m/30),long=s2?s.concat(s2):s;let j=i;while(j<long.length&&long[j]===s[i])j++;
+   $('st').textContent=NAME[s[i]];if(s[i]==='on')n.className='on';
+   $('until').textContent=j<long.length?`за графіком до ${j>47?'завтра, ':''}${hm(j%48)} · ще ${dur(j*30-m)}`:'за графіком до кінця відомого розкладу'}
+  $('mine').append(block('Сьогодні',s,m),block('Завтра',s2));}
+ if(emg&&Date.now()-emg>864e5){emg=0;store.set('svitlo-emg',0)}
+ $('emg').hidden=!group;$('emg').textContent=emg?'Світло дали':'У мене аварійка';
+ if(emg&&group){const was=$('st').textContent+' '+$('until').textContent;n.className='emg';$('st').textContent='Аварійка';$('until').textContent='Відмічено о '+clock(emg)+'. А за графіком мало б бути так: '+was.toLowerCase()+'.'}
+ drawAlerts();
+ $('all').replaceChildren(...(t?names.map(g=>{const r=el('div','row'+(g===group?' me':'')),q=slots(t,g);r.append(el('span','',g.slice(3)));if(q){const b=bar(q,m);b.removeAttribute('aria-hidden');b.setAttribute('role','img');b.setAttribute('aria-label','Без світла: '+segs(q).filter(x=>x.v==='off').map(x=>hm(x.a)+'–'+hm(x.b)).join(', '));r.append(b)}return r}):[el('p','mut','Немає даних на сьогодні.')]));
+ const a=data.attention&&data.attention.text;$('att').hidden=!a;$('att').textContent=a?'ДТЕК: '+a:'';
+ const age=Math.round((Date.now()-Date.parse(data.lastUpdated))/6e4),old=age>90;
+ $('warn').hidden=live&&!old;$('warn').textContent=live?'Джерело давно не оновлювалося, графік міг змінитися.':'Свіжі дані не завантажилися. Показую останні збережені.';
+ $('upd').textContent='ДТЕК оновив графік: '+data.fact.update+'. Перевірено джерелом: '+new Date(data.lastUpdated).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'.';
+}
+const clock=ms=>new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'}).format(ms);
+function drawAlerts(){const box=$('alerts');box.replaceChildren();const now=Date.now(),g=group&&group.slice(3);
+ const ps=(al&&al.posts||[]).filter(p=>now-Date.parse(p.at)<8*36e5&&(p.home||(g&&p.groups.includes(g))||(p.near&&!p.groups.length))).sort((a,b)=>a.at<b.at?1:-1).slice(0,3);
+ ps.forEach((p,i)=>{const past=p.until&&Date.parse(p.until)<now,hot=i===0&&!p.over&&!past,d=el('div','al'+(hot?'':' over'));
+  d.append(el('b','',p.over?'Аварійку ніби зняли':past?'Обіцяли дати до '+clock(Date.parse(p.until)):'Аварійка'+(p.until?' · обіцяють до '+clock(Date.parse(p.until)):'')));
+  d.append(el('p','',p.text));const a=el('a','','Пост о '+clock(Date.parse(p.at)));a.href='https://t.me/vklyuchatel_dnepr_svet/'+Number(p.id);a.target='_blank';a.rel='noopener';d.append(a);
+  if(!p.home&&!p.near)d.append(el('p','mut','Твоя група, але район може бути інший.'));box.append(d)});
+ const age=al&&al.checked?Math.round((now-Date.parse(al.checked))/6e4):null;
+ $('chk').textContent=age==null?'Канал з аварійками ще не перевірено.':'Канал з аварійками перевірено о '+clock(Date.parse(al.checked))+'.'+(age>120?' Це давно: можливо, скрипт на GitHub зупинився.':'')}
+async function loadAlerts(){try{const r=await fetch(ALERTS,{cache:'no-cache'});if(!r.ok)throw 0;const d=await r.json();if(!Array.isArray(d.posts))throw 0;al=d;store.set('svitlo-alerts',JSON.stringify(d))}catch{}drawAlerts()}
+$('emg').onclick=()=>{emg=emg?0:Date.now();store.set('svitlo-emg',emg);draw()};
+let busy=false;
+async function load(){if(busy)return;busy=true;$('re').textContent='Оновлюю…';
+ try{const c=new AbortController(),z=setTimeout(()=>c.abort(),15000);const r=await fetch(URL_,{cache:'no-cache',signal:c.signal});if(!r.ok)throw 0;const d=await r.json();clearTimeout(z);if(!d.fact||!d.fact.data)throw 0;
+  data={lastUpdated:d.lastUpdated,fact:d.fact,attention:d.attention};live=true;store.set('svitlo-data',JSON.stringify(data))}catch{live=false}
+ busy=false;$('re').textContent='Оновити зараз';draw()}
+$('change').onclick=()=>{$('picker').hidden=!$('picker').hidden&&!!group};
+$('re').onclick=load;$('picker').hidden=!!group;
+draw();load();loadAlerts();setInterval(()=>{load();loadAlerts()},3e5);setInterval(draw,3e4);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){load();loadAlerts()}});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
