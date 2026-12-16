@@ -20,17 +20,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.ArrayList;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
 /** Завантажує графік, показує сповіщення і ставить наступний будильник. */
 final class Engine {
     static final String DATA = "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/dnipro.json";
-    static final String ALERTS = "https://raw.githubusercontent.com/FLR87/svitlo/data/alerts.json";
     static final String TEST = "ua.flr.svitlo.TEST";
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("svitlo", Context.MODE_PRIVATE); }
@@ -59,20 +60,23 @@ final class Engine {
         return g;
     }
 
-    static List<Core.Span> spans(String json, String group) {
+    /** Графік ДТЕК, а для днів, яких у ньому ще немає, графік із каналу. */
+    static List<Core.Span> spans(SharedPreferences p, String group) {
         TreeMap<Long, String[]> days = new TreeMap<>();
-        try {
-            JSONObject all = new JSONObject(json).getJSONObject("fact").getJSONObject("data");
-            for (Iterator<String> it = all.keys(); it.hasNext(); ) {
-                String ts = it.next();
-                JSONObject row = all.getJSONObject(ts).optJSONObject("GPV" + group);
-                if (row == null) continue;
-                String[] v = new String[24];
-                for (int h = 1; h <= 24; h++) v[h - 1] = row.optString(String.valueOf(h), "maybe");
-                days.put(Long.parseLong(ts), v);
-            }
-        } catch (Exception e) { days.clear(); }
+        try { rows(days, new JSONObject(p.getString("chan", "{}")), group); } catch (Exception ignored) { }
+        try { rows(days, new JSONObject(p.getString("data", "")).getJSONObject("fact").getJSONObject("data"), group); } catch (Exception ignored) { }
         return Core.spans(days);
+    }
+
+    private static void rows(TreeMap<Long, String[]> days, JSONObject all, String group) throws Exception {
+        for (Iterator<String> it = all.keys(); it.hasNext(); ) {
+            String ts = it.next();
+            JSONObject row = all.getJSONObject(ts).optJSONObject("GPV" + group);
+            if (row == null) continue;
+            String[] v = new String[24];
+            for (int h = 1; h <= 24; h++) v[h - 1] = row.optString(String.valueOf(h), "maybe");
+            days.put(Long.parseLong(ts), v);
+        }
     }
 
     static String get(String url) throws IOException {
@@ -97,12 +101,14 @@ final class Engine {
         long now = System.currentTimeMillis();
         if (fetch && Math.abs(now - p.getLong("tried", 0)) > 3 * Core.MIN) {
             p.edit().putLong("tried", now).apply();
-            try { load(c, g); } catch (Exception e) { Log.w("svitlo", "графік", e); }
-            try { alerts(c, g); } catch (Exception e) { Log.w("svitlo", "аварійки", e); }
+            List<Core.Span> was = spans(p, g.group);
+            try { load(p); } catch (Exception e) { Log.w("svitlo", "графік", e); }
+            try { channel(c, g); } catch (Exception e) { Log.w("svitlo", "канал", e); }
+            news(c, g, was);
             fire(c, g);
         }
         now = System.currentTimeMillis();
-        long n = Core.next(g, spans(p.getString("data", ""), g.group), now, done(p));
+        long n = Core.next(g, spans(p, g.group), now, done(p));
         p.edit().putLong("next", n).apply();
         long t = now + 30 * Core.MIN;
         if (n > 0) {
@@ -119,7 +125,7 @@ final class Engine {
         SharedPreferences p = prefs(c);
         long now = System.currentTimeMillis();
         Set<String> done = done(p);
-        List<Core.Msg> due = Core.due(g, spans(p.getString("data", ""), g.group), now, done);
+        List<Core.Msg> due = Core.due(g, spans(p, g.group), now, done);
         if (due.isEmpty()) return;
         for (Core.Msg m : due) {
             done.addAll(m.keys);
@@ -130,37 +136,74 @@ final class Engine {
         p.edit().putStringSet("done", done).apply();
     }
 
-    private static void load(Context c, Core.Cfg g) throws Exception {
-        String s = get(DATA);
-        JSONObject d = new JSONObject(s);
+    private static void load(SharedPreferences p) throws Exception {
+        JSONObject d = new JSONObject(get(DATA));
         JSONObject keep = new JSONObject().put("lastUpdated", d.getString("lastUpdated"))
                 .put("fact", d.getJSONObject("fact"));
         keep.getJSONObject("fact").getJSONObject("data");
-        SharedPreferences p = prefs(c);
-        long now = System.currentTimeMillis();
-        List<Core.Span> was = spans(p.getString("data", ""), g.group), is = spans(keep.toString(), g.group);
-        p.edit().putString("data", keep.toString()).putLong("fetched", now).apply();
-        if (g.changes && Core.changed(was, is, now))
-            show(c, 2, "change", "ДТЕК змінив графік", Core.upcoming(is, now), null, Core.quiet(g, now));
+        p.edit().putString("data", keep.toString()).apply();
     }
 
-    private static void alerts(Context c, Core.Cfg g) throws Exception {
-        JSONArray a = new JSONObject(get(ALERTS)).getJSONArray("posts");
+    /** Чи зʼявився графік на завтра і чи змінилися вже відомі години. */
+    private static void news(Context c, Core.Cfg g, List<Core.Span> was) {
+        SharedPreferences p = prefs(c);
+        List<Core.Span> is = spans(p, g.group);
+        if (!g.changes || is.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        boolean quiet = Core.quiet(g, now);
+        if (Core.changed(was, is, now)) show(c, 2, "change", "ДТЕК змінив графік", Core.upcoming(is, now), null, quiet);
+        LocalDate t = LocalDate.now(Core.KYIV).plusDays(1);
+        String off = Core.dayOff(is, t);
+        if (off == null || t.toString().equals(p.getString("told", ""))) return;
+        p.edit().putString("told", t.toString()).apply();
+        if (Core.dayOff(was, t) == null) show(c, 5, "change", "Є графік на завтра", off, null, quiet);
+    }
+
+    /** Читає канал: нові аварійки та графік на дні, яких ДТЕК у джерелі ще не має. */
+    private static void channel(Context c, Core.Cfg g) throws Exception {
+        List<Channel.Post> posts = Channel.posts(get(Channel.URL));
+        if (posts.isEmpty()) throw new IOException("порожня стрічка");
         SharedPreferences p = prefs(c);
         long last = p.getLong("post", -1), max = Math.max(last, 0), now = System.currentTimeMillis();
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject o = a.getJSONObject(i);
-            long id = Long.parseLong(o.getString("id"));
-            max = Math.max(max, id);
-            if (last < 0 || id <= last || !g.alerts) continue;
-            List<String> groups = new ArrayList<>();
-            JSONArray gs = o.getJSONArray("groups");
-            for (int k = 0; k < gs.length(); k++) groups.add(gs.getString(k));
-            if (o.optBoolean("home") || groups.contains(g.group) || (o.optBoolean("near") && groups.isEmpty()))
-                show(c, 3, "alert", o.optBoolean("over") ? "Аварійку ніби зняли" : "Аварійка", o.getString("text"),
-                        "https://t.me/vklyuchatel_dnepr_svet/" + id, Core.quiet(g, now));
+        LocalDate today = LocalDate.now(Core.KYIV);
+
+        JSONObject chan = new JSONObject(), old = new JSONObject(p.getString("chan", "{}"));
+        for (Iterator<String> it = old.keys(); it.hasNext(); ) {
+            String ts = it.next();
+            if (Long.parseLong(ts) * 1000 > now - 24 * 60 * Core.MIN) chan.put(ts, old.getJSONObject(ts));
         }
-        p.edit().putLong("post", max).apply();
+        TreeMap<Long, JSONObject> keep = new TreeMap<>();
+        JSONArray before = new JSONObject(p.getString("alerts", "{}")).optJSONArray("posts");
+        for (int i = 0; before != null && i < before.length(); i++) keep.put(before.getJSONObject(i).getLong("id"), before.getJSONObject(i));
+
+        for (Channel.Post x : posts) {
+            max = Math.max(max, x.id);
+            Channel.Day d = Channel.day(x);
+            if (d != null && !d.date.isBefore(today) && !d.date.isAfter(today.plusDays(1))) {
+                String ts = String.valueOf(d.date.atStartOfDay(Core.KYIV).toEpochSecond());
+                JSONObject rows = chan.has(ts) ? chan.getJSONObject(ts) : new JSONObject();
+                for (Map.Entry<String, char[]> e : d.groups.entrySet()) {
+                    JSONObject row = new JSONObject();
+                    for (int h = 0; h < 24; h++) row.put(String.valueOf(h + 1), Channel.value(e.getValue()[h * 2], e.getValue()[h * 2 + 1]));
+                    rows.put("GPV" + e.getKey(), row);
+                }
+                chan.put(ts, rows);
+            }
+            Channel.Alert a = Channel.alert(x);
+            if (a == null) { keep.remove(x.id); continue; }
+            keep.put(x.id, new JSONObject().put("id", String.valueOf(a.id)).put("at", Instant.ofEpochMilli(a.at).toString())
+                    .put("text", a.text).put("groups", new JSONArray(a.groups)).put("home", a.home).put("near", a.near)
+                    .put("over", a.over).put("until", a.until == 0 ? JSONObject.NULL : Instant.ofEpochMilli(a.until).toString()));
+            // Старі пости не розсилаємо: після ночі без інтернету вони вже нікому не треба.
+            if (last >= 0 && x.id > last && g.alerts && a.mine(g.group) && now - a.at < 120 * Core.MIN)
+                show(c, 3, "alert", a.over ? "Аварійку ніби зняли" : "Аварійка", a.text,
+                        "https://t.me/vklyuchatel_dnepr_svet/" + a.id, Core.quiet(g, now));
+        }
+        JSONArray out = new JSONArray();
+        for (JSONObject o : keep.values())
+            if (now - Instant.parse(o.getString("at")).toEpochMilli() < 24 * 60 * Core.MIN) out.put(o);
+        p.edit().putLong("post", max).putString("chan", chan.toString())
+                .putString("alerts", new JSONObject().put("checked", Instant.ofEpochMilli(now).toString()).put("posts", out).toString()).apply();
     }
 
     static void show(Context c, int id, String kind, String title, String body, String link, boolean quiet) {

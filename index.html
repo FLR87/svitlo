@@ -67,11 +67,12 @@ li.past{color:var(--mut)}
 <p id="li">Попередити про ввімкнення за, хв:</p><div class="chips" id="on" role="group" aria-labelledby="li"></div>
 <p class="mut">0 означає саме в момент за графіком. Можна вибрати кілька.</p>
 <label><input type="checkbox" id="s-alerts">Писати про аварійки</label>
-<label><input type="checkbox" id="s-changes">Писати, коли ДТЕК змінює години</label>
+<label><input type="checkbox" id="s-changes">Писати про новий графік і зміни годин</label>
 <label><input type="checkbox" id="s-quiet">Тихі години, без звуку</label>
 <div id="hours"><span>з</span><select id="qa" aria-label="Тихо з"></select><span>до</span><select id="qb" aria-label="Тихо до"></select></div>
 <p><button id="test">Перевірити сповіщення</button></p>
 <p class="mut" id="testm" aria-live="polite"></p>
+<p class="mut" id="ver"></p>
 </section>
 <h2>Усі групи сьогодні</h2>
 <div id="all"></div>
@@ -97,8 +98,9 @@ const day=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv'}).format(m
 const hm=s=>String(s>>1).padStart(2,'0')+':'+(s%2?'30':'00');
 const mins=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(Date.now()).split(':');return p[0]*60+ +p[1]};
 const MAP={yes:['on','on'],no:['off','off'],first:['off','on'],second:['on','off'],maybe:['may','may'],mfirst:['may','on'],msecond:['on','may']};
+let extra={},fromChan=false;
 function table(offset){const want=new Date(Date.parse(day(Date.now())+'T12:00Z')+offset*864e5).toISOString().slice(0,10);
- const k=Object.keys(data.fact.data).find(k=>day(k*1000)===want);return k?data.fact.data[k]:null}
+ const k=Object.keys(data.fact.data).find(k=>day(k*1000)===want);fromChan=false;if(k)return data.fact.data[k];const e=Object.keys(extra).find(k=>day(k*1000)===want);fromChan=!!e;return e?extra[e]:null}
 function slots(t,g){if(!t||!t[g])return null;const o=[];for(let h=1;h<=24;h++){const v=MAP[t[g][h]];if(!v)return null;o.push(...v)}return o}
 function segs(s){const o=[];s.forEach((v,i)=>{const l=o[o.length-1];l&&l.v===v?l.b=i+1:o.push({v,a:i,b:i+1})});return o}
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
@@ -111,7 +113,7 @@ function block(title,s,now){const f=document.createDocumentFragment();f.append(e
  const u=el('ul');segs(s).filter(x=>x.v!=='on').forEach(x=>{const l=el('li',now!=null&&x.b*30<=now?'past':'');l.append(el('span','',hm(x.a)+'–'+hm(x.b)),el('span','',(x.v==='may'?'можливо, ':'')+dur((x.b-x.a)*30)));u.append(l)});
  f.append(u);const off=s.filter(v=>v==='off').length*30;f.append(el('p','mut',off?'Разом без світла: '+dur(off):'Відключень за графіком немає.'));return f}
 function draw(){
- const t=table(0),t2=table(1),m=mins(),names=Object.keys(t||t2||Object.values(data.fact.data)[0]||{}).sort((a,b)=>parseFloat(a.slice(3))-parseFloat(b.slice(3)));
+ const t=table(0),c1=fromChan,t2=table(1),c2=fromChan,m=mins(),names=Object.keys(t||t2||Object.values(data.fact.data)[0]||{}).sort((a,b)=>parseFloat(a.slice(3))-parseFloat(b.slice(3)));
  $('pick').replaceChildren(...names.map(g=>{const b=el('button','',g.slice(3));b.setAttribute('aria-pressed',g===group);b.onclick=()=>{group=g;store.set('svitlo-group',g);if(app)save();$('picker').hidden=true;draw();scrollTo(0,0)};return b}));
  $('change').textContent=group?'Група '+group.slice(3):'Обрати групу';
  const s=slots(t,group),s2=slots(t2,group),n=$('now');n.className='';$('mine').replaceChildren();
@@ -121,7 +123,8 @@ function draw(){
   else{const i=Math.floor(m/30),long=s2?s.concat(s2):s;let j=i;while(j<long.length&&long[j]===s[i])j++;
    $('st').textContent=NAME[s[i]];if(s[i]==='on')n.className='on';
    $('until').textContent=j<long.length?`за графіком до ${j>47?'завтра, ':''}${hm(j%48)} · ще ${dur(j*30-m)}`:'за графіком до кінця відомого розкладу'}
-  $('mine').append(block('Сьогодні',s,m),block('Завтра',s2));}
+  const src=()=>el('p','mut','Графік із каналу «Включатель Днепр». У джерелі ДТЕК його ще немає.');
+  $('mine').append(block('Сьогодні',s,m));if(c1&&s)$('mine').append(src());$('mine').append(block('Завтра',s2));if(c2&&s2)$('mine').append(src());}
  if(emg&&Date.now()-emg>864e5){emg=0;store.set('svitlo-emg',0)}
  $('emg').hidden=!group;$('emg').textContent=emg?'Світло дали':'У мене аварійка';
  if(emg&&group){const was=$('st').textContent+' '+$('until').textContent;n.className='emg';$('st').textContent='Аварійка';$('until').textContent='Відмічено о '+clock(emg)+'. А за графіком мало б бути так: '+was.toLowerCase()+'.'}
@@ -140,8 +143,8 @@ function drawAlerts(){const box=$('alerts');box.replaceChildren();const now=Date
   d.append(el('p','',p.text));const a=el('a','','Пост о '+clock(Date.parse(p.at)));a.href='https://t.me/vklyuchatel_dnepr_svet/'+Number(p.id);a.target='_blank';a.rel='noopener';d.append(a);
   if(!p.home&&!p.near)d.append(el('p','mut','Твоя група, але район може бути інший.'));box.append(d)});
  const age=al&&al.checked?Math.round((now-Date.parse(al.checked))/6e4):null;
- $('chk').textContent=age==null?'Канал з аварійками ще не перевірено.':'Канал з аварійками перевірено о '+clock(Date.parse(al.checked))+'.'+(age>120?' Це давно: можливо, скрипт на GitHub зупинився.':'')}
-async function loadAlerts(){try{const r=await fetch(ALERTS,{cache:'no-cache'});if(!r.ok)throw 0;const d=await r.json();if(!Array.isArray(d.posts))throw 0;al=d;store.set('svitlo-alerts',JSON.stringify(d))}catch{}drawAlerts()}
+ $('chk').textContent=age==null?'Канал з аварійками ще не перевірено.':'Канал з аварійками перевірено о '+clock(Date.parse(al.checked))+'.'+(age>120?(app?' Це давно. Перевір інтернет.':' Це давно: можливо, скрипт на GitHub зупинився.'):'')}
+async function loadAlerts(){if(app){try{const d=JSON.parse(app.alerts());if(d.posts)al=d}catch{}drawAlerts();return}try{const r=await fetch(ALERTS,{cache:'no-cache'});if(!r.ok)throw 0;const d=await r.json();if(!Array.isArray(d.posts))throw 0;al=d;store.set('svitlo-alerts',JSON.stringify(d))}catch{}drawAlerts()}
 $('emg').onclick=()=>{emg=emg?0:Date.now();store.set('svitlo-emg',emg);draw()};
 let busy=false;
 async function load(){if(busy)return;busy=true;$('re').textContent='Оновлюю…';
@@ -150,8 +153,8 @@ async function load(){if(busy)return;busy=true;$('re').textContent='Оновлю
  busy=false;$('re').textContent='Оновити зараз';draw()}
 function save(){cfg.group=group?group.slice(3):'';app.set(JSON.stringify(cfg));appStatus()}
 function chips(id){$(id).replaceChildren(...[120,60,30,15,10,5,0].map(v=>{const b=el('button','',v);b.setAttribute('aria-pressed',cfg[id].includes(v));b.onclick=()=>{cfg[id]=cfg[id].includes(v)?cfg[id].filter(x=>x!==v):[...cfg[id],v];save();chips(id);$(id).children[[120,60,30,15,10,5,0].indexOf(v)].focus()};return b}))}
-function appStatus(){const a=JSON.parse(app.get());$('fixn').hidden=a.notif;$('fixb').hidden=a.battery;
- $('nextn').textContent=!group?'Спершу обери групу.':!a.notif?'Сповіщення вимкнені в Android.':a.next>Date.now()?'Наступне о '+clock(a.next)+(day(a.next)!==day(Date.now())?' завтра':'')+'.':'Наступне зʼявиться, коли ДТЕК опублікує графік.'}
+function appStatus(){const a=JSON.parse(app.get());try{extra=JSON.parse(app.days())}catch{}draw();loadAlerts();$('fixn').hidden=a.notif;$('fixb').hidden=a.battery;
+ $('ver').textContent='Версія '+a.version+'.';$('nextn').textContent=!group?'Спершу обери групу.':!a.notif?'Сповіщення вимкнені в Android.':a.next>Date.now()?'Наступне о '+clock(a.next)+(day(a.next)!==day(Date.now())?' завтра':'')+'.':'Наступне зʼявиться, коли ДТЕК опублікує графік.'}
 if(app){$('app').hidden=false;$('apk').hidden=true;
  cfg=Object.assign({group:'',off:[30,10],on:[10],quiet:true,qa:23,qb:7,alerts:true,changes:true},JSON.parse(app.get()).settings);
  if(cfg.group)group='GPV'+cfg.group;

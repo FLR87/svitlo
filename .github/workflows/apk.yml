@@ -17,11 +17,19 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: Перевірити розбір
+        shell: bash
+        run: |
+          {
+            javac -encoding UTF-8 -d /tmp/check app/src/ua/flr/svitlo/Core.java app/src/ua/flr/svitlo/Channel.java app/test/ua/flr/svitlo/Check.java
+            java -Dstdout.encoding=UTF-8 -cp /tmp/check ua.flr.svitlo.Check
+            java -Dstdout.encoding=UTF-8 -cp /tmp/check ua.flr.svitlo.Check https://t.me/s/vklyuchatel_dnepr_svet || echo "Жива стрічка не прочиталась"
+          } 2>&1 | tee build.log
       - name: Зібрати
         env:
           SIGN_KEY: ${{ secrets.SIGN_KEY }}
         shell: bash
-        run: bash app/build.sh 2>&1 | tee build.log
+        run: bash app/build.sh 2>&1 | tee -a build.log
       - name: Викласти
         run: |
           if [ -f app/out/svitlo.apk ]; then

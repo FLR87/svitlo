@@ -49,6 +49,9 @@ class Feed(HTMLParser):
 
 def classify(p):
     text = re.sub(r"[ \t\xa0]+", " ", p["text"]).strip()
+    text = "\n".join(l for l in text.split("\n") if not re.search(r"може не (?:застосов|діяти|діє)", l, re.I))
+    if re.search(r"через \d+ (?:хв|мин|год)", text, re.I):  # нагадування про графік, а не аварійка
+        return None
     if not p["at"] or not p["id"].isdigit() or not EMERG.search(text):
         return None
     if len(RANGE.findall(text)) >= 4:  # це звичайний графік, а не аварійка

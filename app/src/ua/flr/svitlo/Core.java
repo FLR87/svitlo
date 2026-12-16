@@ -165,6 +165,20 @@ final class Core {
         return "Подивись новий графік у застосунку.";
     }
 
+    /** Години без світла за добу, що починається о day, або null, якщо графіка ще немає. */
+    static String dayOff(List<Span> sp, LocalDate date) {
+        long a = at(date, 0), b = at(date, 48), sum = 0;
+        if (state(sp, a) == ' ' || state(sp, b - MIN) == ' ') return null;
+        StringBuilder r = new StringBuilder();
+        for (Span x : sp) {
+            long from = Math.max(x.a, a), to = Math.min(x.b, b);
+            if (x.s != '0' || from >= to) continue;
+            sum += to - from;
+            r.append(r.length() == 0 ? "" : ", ").append(clock(from)).append('–').append(to == b ? "24:00" : clock(to));
+        }
+        return sum == 0 ? "Відключень за графіком немає." : "Без світла: " + r + ". Разом " + dur(sum / MIN) + ".";
+    }
+
     static boolean quiet(Cfg c, long now) {
         int h = Instant.ofEpochMilli(now).atZone(KYIV).getHour();
         return c.quiet && c.qa != c.qb && (c.qa < c.qb ? h >= c.qa && h < c.qb : h >= c.qa || h < c.qb);
