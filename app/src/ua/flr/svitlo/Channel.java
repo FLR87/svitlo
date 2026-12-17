@@ -21,8 +21,10 @@ final class Channel {
     static final class Post { long id, at; String text = ""; }
 
     static final class Alert {
-        long id, at, until; String text; TreeSet<String> groups = new TreeSet<>(); boolean home, near, over;
-        boolean mine(String group) { return home || groups.contains(group) || (near && groups.isEmpty()); }
+        long id, at, until; String text; TreeSet<String> groups = new TreeSet<>(); boolean home, near, over, part;
+        /** Екстрені на все місто: 1 ввели, -1 скасували, 0 не про це. */
+        int city;
+        boolean mine(String group) { return city == 0 && (home || groups.contains(group) || ((near || part) && groups.isEmpty())); }
     }
 
     /** Графік на одну добу: група -> 48 півгодин, '0' немає, '1' є. */
@@ -33,8 +35,14 @@ final class Channel {
     private static final Pattern HOME = p("бер[её]зин"),
             NEAR = p("індустріальн|индустриальн|лів\\p{L}+ берег|лев\\p{L}+ берег|лівобереж|левобереж"),
             EMERG = p("екстрен|экстрен|аварі|авари|ремонтн"),
-            OVER = p("зняв|знято|скасова|снят|отмен|(?:світло|електропостачання) (?:вже )?(?:відновлено|повернули)"),
+            OVER = p("зняв|знято|скасо|снят|отмен|(?:світло|електропостачання) (?:вже )?(?:відновлено|повернули)"),
             NOTE = p("може не (?:застосов|діяти|діє)|https?://|t\\.me/|підпис|подпис"),
+            WATER = p("водопостач|водоканал|подач\\p{L}+ води"),
+            EXTRA = p("екстрен|экстрен"),
+            TOWN = p("(?<!\\p{L})дніпр[оаіу](?!\\p{L})"),
+            REGION = p("дніпропетровщин|дніпропетровськ\\p{L}+ обл"),
+            CANCEL = p("скасо|знят|зняв|припинен|поверта|повернен"),
+            START = p("застосов|введен|введено|діють|запровад"),
             SOON = p("через \\d+ (?:хв|мин|год)"),
             GROUP = p("(?<![\\d.:])((?:1[0-8]|[1-9])\\.1)(?![\\d.]*\\d)"),
             RANGE = p("(\\d{1,2}):(\\d\\d)\\s*[-–—]\\s*(\\d{1,2}):(\\d\\d)"),
@@ -97,12 +105,21 @@ final class Channel {
 
     private static boolean cekOnly(String s) { return s.contains("ЦЕК") && !s.contains("ДТЕК"); }
 
+    static int city(String s) {
+        if (!EXTRA.matcher(s).find() || GROUP.matcher(s).find() || RANGE.matcher(s).find() || s.toLowerCase().contains("частин")) return 0;
+        boolean town = TOWN.matcher(s).find();
+        if (!town && !REGION.matcher(s).find() && !s.toLowerCase().contains("решт")) return 0;
+        // «У Нікополі екстрені, для решти області графіки»: у Дніпрі екстрених немає.
+        if (!town && s.toLowerCase().contains("решт")) return -1;
+        return CANCEL.matcher(s).find() ? -1 : START.matcher(s).find() ? 1 : 0;
+    }
+
     static Alert alert(Post x) {
         StringBuilder b = new StringBuilder();
         for (String l : x.text.split("\n")) if (!l.trim().isEmpty() && !NOTE.matcher(l).find()) b.append(l.trim()).append('\n');
         String s = b.toString().trim();
         // Графіки й нагадування «через 30 хвилин» не є аварійками.
-        if (!EMERG.matcher(s).find() || count(RANGE, s) >= 4 || SOON.matcher(s).find() || cekOnly(s)) return null;
+        if (!EMERG.matcher(s).find() || count(RANGE, s) >= 4 || SOON.matcher(s).find() || cekOnly(s) || WATER.matcher(s).find()) return null;
         Alert a = new Alert();
         a.id = x.id;
         a.at = x.at;
@@ -111,6 +128,8 @@ final class Channel {
         a.home = HOME.matcher(s).find();
         a.near = NEAR.matcher(s).find();
         a.over = OVER.matcher(s).find();
+        a.city = city(s);
+        a.part = s.toLowerCase().contains("частин") && TOWN.matcher(s).find();
         for (Matcher m = UNTIL.matcher(s); m.find(); ) {
             int mins = Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
             ZonedDateTime at = java.time.Instant.ofEpochMilli(x.at).atZone(Core.KYIV);

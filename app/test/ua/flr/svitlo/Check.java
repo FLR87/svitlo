@@ -11,6 +11,7 @@ public class Check {
         return "<div class=\"m\" data-post=\"x/" + id + "\"><div class=\"tgme_widget_message_text js-message_text\" dir=\"auto\">" + t.replace("\n", "<br/>")
                 + "</div><time datetime=\"" + at + "\" class=\"time\">1</time></div>";
     }
+    static int city(String t) { return Channel.alert(Channel.posts(post(1, "2026-12-17T20:16:00+00:00", t)).get(0)).city; }
     static void ok(boolean b, String what) { if (!b) throw new AssertionError(what); System.out.println("ок: " + what); }
     static String off(Channel.Day d, String g) {
         TreeMap<Long, String[]> m = new TreeMap<>();
@@ -38,6 +39,14 @@ public class Check {
         ok(a.mine("14.1") && !a.mine("2.1") && Core.clock(a.until).equals("15:30") && a.text.contains("& інше"), "аварійка для 14.1 до 15:30");
         a = Channel.alert(p.get(4));
         ok(a.home && a.mine("9.1") && Core.clock(a.until).equals("01:00") && a.until > a.at, "Березинська до 01:00 наступної доби");
+        String tail = "\nГрафік відключень - https://t.me/+x";
+        ok(city("Шановні споживачі м. Дніпро‼️\nЗа командою НЕК \"Укренерго\" застосовуються екстрені відключення. Графіки не діють." + tail) == 1, "екстрені в місті");
+        ok(city("Дніпропетровщина: за командою Укренерго застосовані екстрені відключення\nГрафіки не діють" + tail) == 1, "екстрені в області");
+        ok(city("Шановні споживачі м.Дніпро!\nЕкстрені відключення скасовуються. Повертаємося до графіків." + tail) == -1, "екстрені скасовано");
+        ok(city("△ ЕКСТРЕНІ ВІДКЛЮЧЕННЯ\n⟡ ДТЕК · Дніпропетровська область\nВведено екстрені відключення електроенергії.\n↳ Планові графіки тимчасово можуть не застосовуватися.\nПро відновлення роботи за графіками повідомимо додатково.") == 1, "шаблон ДТЕК");
+        ok(city("За наказом НЕК Укренерго у Нікополі діють екстрені відключення світла. Тут графіки не діють.\nДля решти області продовжуються стабілізаційні відключення.") == -1, "лише Нікополь");
+        ok(city("У частині м. Дніпро діють екстрені відключення") == 0, "частина міста не все місто");
+        ok(Channel.alert(Channel.posts(post(1, "2026-12-17T10:07:00+00:00", "Вул. Березинська: припинено водопостачання через аварійні роботи")).get(0)) == null, "вода не світло");
         if (x.length == 0) return;
         java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(x[0]).openConnection();
         List<Channel.Post> live = Channel.posts(new String(h.getInputStream().readAllBytes(), "UTF-8"));
@@ -46,7 +55,7 @@ public class Check {
             Channel.Day y = Channel.day(q);
             if (y != null) { System.out.println(q.id + " графік " + y.date); for (Map.Entry<String, char[]> e : y.groups.entrySet()) System.out.println("   " + e.getKey() + " " + off(y, e.getKey())); }
             Channel.Alert z = Channel.alert(q);
-            if (z != null) System.out.println(q.id + " аварійка групи " + z.groups + " поруч " + (z.home || z.near) + " | " + z.text.replace("\n", " / "));
+            if (z != null) System.out.println(q.id + " аварійка групи " + z.groups + " місто " + z.city + " поруч " + (z.home || z.near) + " | " + z.text.replace("\n", " / "));
         }
     }
 }

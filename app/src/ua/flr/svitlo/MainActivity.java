@@ -102,6 +102,8 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public String alerts() { return Engine.prefs(MainActivity.this).getString("alerts", "{}"); }
 
+        @JavascriptInterface public String log() { return Engine.prefs(MainActivity.this).getString("log", "[]"); }
+
         @JavascriptInterface public String days() { return Engine.prefs(MainActivity.this).getString("chan", "{}"); }
 
         @JavascriptInterface public void test() { Engine.test(getApplicationContext()); }

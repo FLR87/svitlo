@@ -38,6 +38,7 @@ li.past{color:var(--mut)}
 .key span{margin-right:14px}.key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--c)}
 #app label{display:flex;align-items:center;gap:12px;min-height:48px}#app input[type=checkbox]{width:22px;height:22px;accent-color:var(--on);flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}.chips button{min-width:52px;padding:0 12px}.chips button[aria-pressed=true]{background:var(--on);color:#211a05;border-color:var(--on);font-weight:700}
+#feed li{display:grid;grid-template-columns:52px 1fr;gap:10px;justify-content:start}#feed time{font-weight:700}#feed p{margin:0;white-space:pre-line;overflow-wrap:anywhere}#feed a{font-size:14px}
 #apk{display:flex;flex-direction:column;justify-content:center;min-height:56px;margin-top:14px;padding:10px 16px;border:1px solid var(--on);border-radius:10px;text-decoration:none}#apk span{color:var(--mut);font-size:14px}
 #hours{display:flex;gap:10px;align-items:center;margin:0 0 8px 34px}select{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px}
 #app .fix{width:100%;margin-top:8px;border-color:#ff6b4a;min-height:48px}
@@ -53,10 +54,12 @@ li.past{color:var(--mut)}
 <div id="pick"></div>
 </section>
 <section id="now" aria-live="polite"><b id="st">Завантажую…</b><p id="until"></p></section>
+<p class="note" id="hint" hidden></p>
 <button id="emg" hidden></button>
 <section id="alerts" aria-live="polite"></section>
 <p class="note" id="att" hidden></p>
 <p class="note" id="warn" hidden></p>
+<section id="feedbox" hidden><h2>Що відбувається</h2><ul id="feed"></ul><p class="mut" id="nofeed">За останні 12 годин новин для твоєї групи не було.</p></section>
 <section id="mine"></section>
 <section id="app" hidden>
 <h2>Сповіщення</h2>
@@ -106,7 +109,7 @@ function segs(s){const o=[];s.forEach((v,i)=>{const l=o[o.length-1];l&&l.v===v?l
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 function bar(s,now){const b=el('div','bar');b.setAttribute('aria-hidden','true');s.forEach(v=>b.append(el('i',v+'_')));if(now!=null){const u=el('u');u.style.left=now/14.4+'%';b.append(u)}return b}
 const dur=m=>{const h=Math.floor(m/60);return (h?h+' год ':'')+(m%60?m%60+' хв':'')};
-const NAME={on:'Світло є',off:'Світла немає',may:'Можливе відключення'};
+const NAME={on:'Світло має бути',off:'Світла немає',may:'Можливе відключення'};
 function block(title,s,now){const f=document.createDocumentFragment();f.append(el('h2','',title));
  if(!s){f.append(el('p','mut','Графік ще не опубліковано.'));return f}
  f.append(bar(s,now));const h=el('div','hrs');['00','06','12','18','24'].forEach(x=>h.append(el('span','',x)));f.append(h);
@@ -124,9 +127,13 @@ function draw(){
    $('st').textContent=NAME[s[i]];if(s[i]==='on')n.className='on';
    $('until').textContent=j<long.length?`за графіком до ${j>47?'завтра, ':''}${hm(j%48)} · ще ${dur(j*30-m)}`:'за графіком до кінця відомого розкладу'}
   const src=()=>el('p','mut','Графік із каналу «Включатель Днепр». У джерелі ДТЕК його ще немає.');
-  $('mine').append(block('Сьогодні',s,m));if(c1&&s)$('mine').append(src());$('mine').append(block('Завтра',s2));if(c2&&s2)$('mine').append(src());}
+  $('mine').append(block('Сьогодні, '+DAYN(day(Date.now())),s,m));if(c1&&s)$('mine').append(src());$('mine').append(block('Завтра, '+DAYN(new Date(Date.parse(day(Date.now())+'T12:00Z')+864e5).toISOString().slice(0,10)),s2));if(c2&&s2)$('mine').append(src());}
  if(emg&&Date.now()-emg>864e5){emg=0;store.set('svitlo-emg',0)}
  $('emg').hidden=!group;$('emg').textContent=emg?'Світло дали':'У мене аварійка';
+ const cy=city();$('hint').hidden=true;
+ if(group&&s&&!emg){const on=s[Math.floor(m/30)]==='on',lc=hist.filter(h=>h.was&&h.day===day(Date.now())&&Date.now()-h.at<72e5).length;
+  if(cy===1){const was=$('st').textContent+' '+$('until').textContent;n.className='emg';$('st').textContent='Екстрені відключення';$('until').textContent='Графік зараз не діє. За ним мало б бути так: '+was.toLowerCase()+'.'}
+  else if(on&&(cy===-1||lc)){$('hint').hidden=false;$('hint').textContent=(cy===-1?'Екстрені скасували нещодавно':'ДТЕК щойно змінив години')+', тож твою лінію могли ще не ввімкнути.'}}
  if(emg&&group){const was=$('st').textContent+' '+$('until').textContent;n.className='emg';$('st').textContent='Аварійка';$('until').textContent='Відмічено о '+clock(emg)+'. А за графіком мало б бути так: '+was.toLowerCase()+'.'}
  drawAlerts();
  $('all').replaceChildren(...(t?names.map(g=>{const r=el('div','row'+(g===group?' me':'')),q=slots(t,g);r.append(el('span','',g.slice(3)));if(q){const b=bar(q,m);b.removeAttribute('aria-hidden');b.setAttribute('role','img');b.setAttribute('aria-label','Без світла: '+segs(q).filter(x=>x.v==='off').map(x=>hm(x.a)+'–'+hm(x.b)).join(', '));r.append(b)}return r}):[el('p','mut','Немає даних на сьогодні.')]));
@@ -136,12 +143,27 @@ function draw(){
  $('upd').textContent='ДТЕК оновив графік: '+data.fact.update+'. Перевірено джерелом: '+new Date(data.lastUpdated).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'.';
 }
 const clock=ms=>new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'}).format(ms);
-function drawAlerts(){const box=$('alerts');box.replaceChildren();const now=Date.now(),g=group&&group.slice(3);
- const ps=(al&&al.posts||[]).filter(p=>now-Date.parse(p.at)<8*36e5&&(p.home||(g&&p.groups.includes(g))||(p.near&&!p.groups.length))).sort((a,b)=>a.at<b.at?1:-1).slice(0,3);
- ps.forEach((p,i)=>{const past=p.until&&Date.parse(p.until)<now,hot=i===0&&!p.over&&!past,d=el('div','al'+(hot?'':' over'));
-  d.append(el('b','',p.over?'Аварійку ніби зняли':past?'Обіцяли дати до '+clock(Date.parse(p.until)):'Аварійка'+(p.until?' · обіцяють до '+clock(Date.parse(p.until)):'')));
-  d.append(el('p','',p.text));const a=el('a','','Пост о '+clock(Date.parse(p.at)));a.href='https://t.me/vklyuchatel_dnepr_svet/'+Number(p.id);a.target='_blank';a.rel='noopener';d.append(a);
-  if(!p.home&&!p.near)d.append(el('p','mut','Твоя група, але район може бути інший.'));box.append(d)});
+const CITYH=12*36e5,DAYN=k=>new Date(k+'T12:00Z').toLocaleDateString('uk-UA',{timeZone:'UTC',day:'numeric',month:'long'});
+let hist=[];
+const posts=()=>(al&&al.posts||[]).slice().sort((a,b)=>Number(b.id)-Number(a.id));
+// 1 екстрені діють, -1 щойно скасували (до 2 годин), 0 нічого
+function city(){const p=posts().find(p=>p.city);if(!p)return 0;const t=Date.now()-Date.parse(p.at);return p.city===1?(t<CITYH?1:0):t<72e5?-1:0}
+function mine(p){const g=group&&group.slice(3);return !p.city&&(p.home||(g&&p.groups.includes(g))||((p.near||p.part)&&!p.groups.length))}
+const postLink=p=>{const a=el('a','','Пост у каналі');a.href='https://t.me/vklyuchatel_dnepr_svet/'+Number(p.id);a.target='_blank';a.rel='noopener';return a};
+function drawAlerts(){const box=$('alerts');box.replaceChildren();const now=Date.now();
+ const hot=posts().filter(mine)[0];
+ if(hot&&!hot.over&&now-Date.parse(hot.at)<8*36e5&&!(hot.until&&Date.parse(hot.until)<now)){const d=el('div','al');
+  d.append(el('b','','Аварійка'+(hot.until?' · обіцяють до '+clock(Date.parse(hot.until)):'')),el('p','',hot.text),postLink(hot));
+  if(!hot.home&&!hot.near)d.append(el('p','mut','Район може бути інший.'));box.append(d)}
+ const ev=[];
+ posts().forEach(p=>{const at=Date.parse(p.at);if(p.city)ev.push({at,c:p.city,t:p.city===1?'Екстрені відключення в Дніпрі. Графік не діє.':'Екстрені в Дніпрі не діють, працює графік.',p});
+  else if(mine(p))ev.push({at,t:p.over?'Аварійку ніби зняли: '+p.text:p.text,p})});
+ hist.forEach(h=>ev.push({at:h.at,t:h.was?`ДТЕК змінив графік на ${DAYN(h.day)}.\nБуло: ${h.was}.\nСтало: ${h.is}.`:`Зʼявився графік на ${DAYN(h.day)}.\nБез світла: ${h.is}.`}));
+ ev.sort((a,b)=>a.at-b.at);
+ const list=[];let c=0;ev.forEach(e=>{if(e.c){if(e.c===c||(e.c===-1&&c===0))return;c=e.c}list.push(e)});
+ const fresh=list.filter(e=>now-e.at<CITYH).reverse().slice(0,8),f=$('feed');f.replaceChildren();
+ fresh.forEach(e=>{const l=el('li'),d=el('div');d.append(el('p','',e.t.length>220?e.t.slice(0,220)+'…':e.t));if(e.p)d.append(postLink(e.p));l.append(el('time','',clock(e.at)),d);f.append(l)});
+ $('feedbox').hidden=!group;$('nofeed').hidden=!!fresh.length;
  const age=al&&al.checked?Math.round((now-Date.parse(al.checked))/6e4):null;
  $('chk').textContent=age==null?'Канал з аварійками ще не перевірено.':'Канал з аварійками перевірено о '+clock(Date.parse(al.checked))+'.'+(age>120?(app?' Це давно. Перевір інтернет.':' Це давно: можливо, скрипт на GitHub зупинився.'):'')}
 async function loadAlerts(){if(app){try{const d=JSON.parse(app.alerts());if(d.posts)al=d}catch{}drawAlerts();return}try{const r=await fetch(ALERTS,{cache:'no-cache'});if(!r.ok)throw 0;const d=await r.json();if(!Array.isArray(d.posts))throw 0;al=d;store.set('svitlo-alerts',JSON.stringify(d))}catch{}drawAlerts()}
@@ -153,7 +175,7 @@ async function load(){if(busy)return;busy=true;$('re').textContent='Оновлю
  busy=false;$('re').textContent='Оновити зараз';draw()}
 function save(){cfg.group=group?group.slice(3):'';app.set(JSON.stringify(cfg));appStatus()}
 function chips(id){$(id).replaceChildren(...[120,60,30,15,10,5,0].map(v=>{const b=el('button','',v);b.setAttribute('aria-pressed',cfg[id].includes(v));b.onclick=()=>{cfg[id]=cfg[id].includes(v)?cfg[id].filter(x=>x!==v):[...cfg[id],v];save();chips(id);$(id).children[[120,60,30,15,10,5,0].indexOf(v)].focus()};return b}))}
-function appStatus(){const a=JSON.parse(app.get());try{extra=JSON.parse(app.days())}catch{}draw();loadAlerts();$('fixn').hidden=a.notif;$('fixb').hidden=a.battery;
+function appStatus(){const a=JSON.parse(app.get());try{extra=JSON.parse(app.days())}catch{}try{hist=JSON.parse(app.log())}catch{}loadAlerts();draw();$('fixn').hidden=a.notif;$('fixb').hidden=a.battery;
  $('ver').textContent='Версія '+a.version+'.';$('nextn').textContent=!group?'Спершу обери групу.':!a.notif?'Сповіщення вимкнені в Android.':a.next>Date.now()?'Наступне о '+clock(a.next)+(day(a.next)!==day(Date.now())?' завтра':'')+'.':'Наступне зʼявиться, коли ДТЕК опублікує графік.'}
 if(app){$('app').hidden=false;$('apk').hidden=true;
  cfg=Object.assign({group:'',off:[30,10],on:[10],quiet:true,qa:23,qb:7,alerts:true,changes:true},JSON.parse(app.get()).settings);

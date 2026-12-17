@@ -167,16 +167,24 @@ final class Core {
 
     /** Години без світла за добу, що починається о day, або null, якщо графіка ще немає. */
     static String dayOff(List<Span> sp, LocalDate date) {
+        String r = ranges(sp, date);
+        if (r == null) return null;
         long a = at(date, 0), b = at(date, 48), sum = 0;
+        for (Span x : sp) if (x.s == '0') sum += Math.max(0, Math.min(x.b, b) - Math.max(x.a, a));
+        return sum == 0 ? "Відключень за графіком немає." : "Без світла: " + r + ". Разом " + dur(sum / MIN) + ".";
+    }
+
+    /** «01:00–07:30, 10:00–16:30» або null, якщо графіка на цей день немає. */
+    static String ranges(List<Span> sp, LocalDate date) {
+        long a = at(date, 0), b = at(date, 48);
         if (state(sp, a) == ' ' || state(sp, b - MIN) == ' ') return null;
         StringBuilder r = new StringBuilder();
         for (Span x : sp) {
             long from = Math.max(x.a, a), to = Math.min(x.b, b);
             if (x.s != '0' || from >= to) continue;
-            sum += to - from;
             r.append(r.length() == 0 ? "" : ", ").append(clock(from)).append('–').append(to == b ? "24:00" : clock(to));
         }
-        return sum == 0 ? "Відключень за графіком немає." : "Без світла: " + r + ". Разом " + dur(sum / MIN) + ".";
+        return r.length() == 0 ? "без відключень" : r.toString();
     }
 
     static boolean quiet(Cfg c, long now) {

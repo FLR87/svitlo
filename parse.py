@@ -9,7 +9,7 @@ PREV = "https://raw.githubusercontent.com/FLR87/svitlo/data/alerts.json"
 HOME = re.compile(r"бер[её]зин", re.I)
 NEAR = re.compile(r"індустріальн|индустриальн|лів\w+ берег|лев\w+ берег|лівобереж|левобереж", re.I)
 EMERG = re.compile(r"екстрен|экстрен|аварі|авари|ремонтн", re.I)
-OVER = re.compile(r"зняв|знято|скасова|снят|отмен|(?:світло|електропостачання) (?:вже )?(?:відновлено|повернули)", re.I)
+OVER = re.compile(r"зняв|знято|скасо|снят|отмен|(?:світло|електропостачання) (?:вже )?(?:відновлено|повернули)", re.I)
 GROUP = re.compile(r"(?<![\d.:])((?:1[0-8]|[1-9])\.1)(?![\d.]*\d)")
 RANGE = re.compile(r"\d{1,2}:\d\d\s*[-–—]\s*\d{1,2}:\d\d")
 UNTIL = re.compile(r"(?<!\w)до\s*~?\s*([01]?\d|2[0-4])[:.]([0-5]\d)(?!\d)", re.I)
@@ -47,10 +47,27 @@ class Feed(HTMLParser):
             self.cur["text"] += data
 
 
+def city(s):
+    """Екстрені на все місто: 1 ввели, -1 скасували, 0 не про це. Те саме, що в Channel.java."""
+    low = s.lower()
+    if not re.search("екстрен|экстрен", low) or GROUP.search(s) or RANGE.search(s) or "частин" in low:
+        return 0
+    town = re.search(r"(?<!\w)дніпр[оаіу](?!\w)", low)
+    if not town and "решт" in low:
+        return -1
+    if not town and not re.search(r"дніпропетровщин|дніпропетровськ\w+ обл", low):
+        return 0
+    if re.search("скасо|знят|зняв|припинен|поверта|повернен", low):
+        return -1
+    return 1 if re.search("застосов|введен|діють|запровад", low) else 0
+
+
 def classify(p):
     text = re.sub(r"[ \t\xa0]+", " ", p["text"]).strip()
     text = "\n".join(l for l in text.split("\n") if not re.search(r"може не (?:застосов|діяти|діє)", l, re.I))
     if re.search(r"через \d+ (?:хв|мин|год)", text, re.I):  # нагадування про графік, а не аварійка
+        return None
+    if re.search(r"водопостач|водоканал|подач\w+ води", text, re.I):
         return None
     if not p["at"] or not p["id"].isdigit() or not EMERG.search(text):
         return None
@@ -73,6 +90,8 @@ def classify(p):
             "text": short[:400] + ("…" if len(short) > 400 else ""),
             "groups": sorted(set(GROUP.findall(text)), key=float),
             "home": bool(HOME.search(text)), "near": bool(NEAR.search(text)),
+            "city": city(text),
+            "part": "частин" in text.lower() and bool(re.search(r"(?<!\w)дніпр[оаіу](?!\w)", text, re.I)),
             "over": bool(OVER.search(text)), "until": until}
 
 

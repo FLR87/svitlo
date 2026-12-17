@@ -23,6 +23,7 @@ jobs:
           {
             javac -encoding UTF-8 -d /tmp/check app/src/ua/flr/svitlo/Core.java app/src/ua/flr/svitlo/Channel.java app/test/ua/flr/svitlo/Check.java
             java -Dstdout.encoding=UTF-8 -cp /tmp/check ua.flr.svitlo.Check
+            java -Dstdout.encoding=UTF-8 -cp /tmp/check ua.flr.svitlo.Check "https://t.me/s/vklyuchatel_dnepr_svet?before=57700" | grep -v "^ок" || true
             java -Dstdout.encoding=UTF-8 -cp /tmp/check ua.flr.svitlo.Check https://t.me/s/vklyuchatel_dnepr_svet || echo "Жива стрічка не прочиталась"
           } 2>&1 | tee build.log
       - name: Зібрати

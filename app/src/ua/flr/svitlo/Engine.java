@@ -129,7 +129,8 @@ final class Engine {
         if (due.isEmpty()) return;
         for (Core.Msg m : due) {
             done.addAll(m.keys);
-            if (m.title != null) show(c, 1, m.off ? "off" : "on", m.title, m.body, null, Core.quiet(g, now));
+            if (m.title != null) show(c, 1, m.off ? "off" : "on", m.title,
+                    m.body + (emergency(p) ? " Увага: діють екстрені, години можуть не збігтися." : ""), null, Core.quiet(g, now));
         }
         for (Iterator<String> it = done.iterator(); it.hasNext(); )
             if (Long.parseLong(it.next().split(":")[0]) < now - 48 * 60 * Core.MIN) it.remove();
@@ -148,15 +149,44 @@ final class Engine {
     private static void news(Context c, Core.Cfg g, List<Core.Span> was) {
         SharedPreferences p = prefs(c);
         List<Core.Span> is = spans(p, g.group);
-        if (!g.changes || is.isEmpty()) return;
+        if (is.isEmpty()) return;
         long now = System.currentTimeMillis();
         boolean quiet = Core.quiet(g, now);
-        if (Core.changed(was, is, now)) show(c, 2, "change", "ДТЕК змінив графік", Core.upcoming(is, now), null, quiet);
-        LocalDate t = LocalDate.now(Core.KYIV).plusDays(1);
-        String off = Core.dayOff(is, t);
-        if (off == null || t.toString().equals(p.getString("told", ""))) return;
-        p.edit().putString("told", t.toString()).apply();
-        if (Core.dayOff(was, t) == null) show(c, 5, "change", "Є графік на завтра", off, null, quiet);
+        LocalDate today = LocalDate.now(Core.KYIV), next = today.plusDays(1);
+        for (LocalDate t : new LocalDate[]{today, next}) {
+            String a = Core.ranges(was, t), b = Core.ranges(is, t);
+            if (b == null || b.equals(a) || (a == null && t.equals(today))) continue;
+            log(p, t, a, b, now);
+        }
+        if (!g.changes) return;
+        if (Core.changed(was, is, now)) {
+            String a = Core.ranges(was, today), b = Core.ranges(is, today);
+            boolean now1 = a != null && b != null && !a.equals(b);
+            if (!now1) { a = Core.ranges(was, next); b = Core.ranges(is, next); }
+            show(c, 2, "change", "ДТЕК змінив графік на " + (now1 ? "сьогодні" : "завтра"),
+                    a == null || b == null ? Core.upcoming(is, now) : "Було: " + a + ".\nСтало: " + b + ".", null, quiet);
+        }
+        String off = Core.dayOff(is, next);
+        if (off == null || next.toString().equals(p.getString("told", ""))) return;
+        p.edit().putString("told", next.toString()).apply();
+        if (Core.dayOff(was, next) == null) show(c, 5, "change", "Є графік на завтра", off, null, quiet);
+    }
+
+    /** Журнал змін графіка за дві доби, його показує сторінка. */
+    private static void log(SharedPreferences p, LocalDate day, String was, String is, long now) {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray old = new JSONArray(p.getString("log", "[]"));
+            for (int i = 0; i < old.length(); i++)
+                if (now - old.getJSONObject(i).getLong("at") < 48 * 60 * Core.MIN) out.put(old.getJSONObject(i));
+            out.put(new JSONObject().put("at", now).put("day", day.toString()).put("was", was == null ? JSONObject.NULL : was).put("is", is));
+        } catch (Exception e) { return; }
+        p.edit().putString("log", out.toString()).apply();
+    }
+
+    /** Чи діють зараз екстрені на все місто. Без новин понад 12 годин вважаємо, що ні. */
+    static boolean emergency(SharedPreferences p) {
+        return p.getInt("city", 0) == 1 && System.currentTimeMillis() - p.getLong("cityAt", 0) < 12 * 60 * Core.MIN;
     }
 
     /** Читає канал: нові аварійки та графік на дні, яких ДТЕК у джерелі ще не має. */
@@ -193,15 +223,28 @@ final class Engine {
             if (a == null) { keep.remove(x.id); continue; }
             keep.put(x.id, new JSONObject().put("id", String.valueOf(a.id)).put("at", Instant.ofEpochMilli(a.at).toString())
                     .put("text", a.text).put("groups", new JSONArray(a.groups)).put("home", a.home).put("near", a.near)
-                    .put("over", a.over).put("until", a.until == 0 ? JSONObject.NULL : Instant.ofEpochMilli(a.until).toString()));
+                    .put("over", a.over).put("city", a.city).put("part", a.part).put("until", a.until == 0 ? JSONObject.NULL : Instant.ofEpochMilli(a.until).toString()));
             // Старі пости не розсилаємо: після ночі без інтернету вони вже нікому не треба.
             if (last >= 0 && x.id > last && g.alerts && a.mine(g.group) && now - a.at < 120 * Core.MIN)
                 show(c, 3, "alert", a.over ? "Аварійку ніби зняли" : "Аварійка", a.text,
                         "https://t.me/vklyuchatel_dnepr_svet/" + a.id, Core.quiet(g, now));
         }
         JSONArray out = new JSONArray();
-        for (JSONObject o : keep.values())
-            if (now - Instant.parse(o.getString("at")).toEpochMilli() < 24 * 60 * Core.MIN) out.put(o);
+        int city = 0; long cityAt = 0;
+        for (JSONObject o : keep.values()) {
+            long at = Instant.parse(o.getString("at")).toEpochMilli();
+            if (now - at < 24 * 60 * Core.MIN) out.put(o);
+            if (o.optInt("city") != 0) { city = o.getInt("city"); cityAt = at; }
+        }
+        // Повідомляємо про підсумок, а не про кожен пост: уточнення часто приходить за хвилину.
+        int before1 = emergency(p) ? 1 : 0;
+        if (city != 0) p.edit().putInt("city", city).putLong("cityAt", cityAt).apply();
+        if (last >= 0 && g.alerts && now - cityAt < 120 * Core.MIN) {
+            if (city == 1 && before1 == 0)
+                show(c, 6, "alert", "Екстрені відключення в Дніпрі", "За командою Укренерго. Погодинний графік зараз не діє.", null, Core.quiet(g, now));
+            if (city == -1 && before1 == 1)
+                show(c, 6, "alert", "Екстрені скасували", "Знову діє графік. " + Core.upcoming(spans(p, g.group), now), null, Core.quiet(g, now));
+        }
         p.edit().putLong("post", max).putString("chan", chan.toString())
                 .putString("alerts", new JSONObject().put("checked", Instant.ofEpochMilli(now).toString()).put("posts", out).toString()).apply();
     }
